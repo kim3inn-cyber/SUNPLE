@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="ko" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Retro Tetris</title>
+  <script src="/_sdk/element_sdk.js"></script>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&amp;display=swap" rel="stylesheet">
+  <style>
+* { font-family: 'Press Start 2P', monospace; }
+html, body { margin:0; padding:0; height:100%; overflow:auto; }
+body { background: #0a0a1a; }
+
+.game-wrapper {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(180deg, #0a0a1a 0%, #1a0a2e 50%, #0a0a1a 100%);
+}
+
+.neon-border {
+  border: 3px solid #ff00ff;
+  box-shadow: 0 0 10px #ff00ff44, inset 0 0 10px #ff00ff22;
+}
+
+.neon-text { color: #0ff; text-shadow: 0 0 8px #0ff, 0 0 20px #0ff44; }
+.pink-text { color: #ff00ff; text-shadow: 0 0 8px #ff00ff, 0 0 20px #ff00ff44; }
+.green-text { color: #0f0; text-shadow: 0 0 8px #0f0, 0 0 20px #0f044; }
+.yellow-text { color: #ff0; text-shadow: 0 0 8px #ff0; }
+
+canvas { image-rendering: pixelated; }
+
+@keyframes scanline {
+  0% { transform: translateY(-100%); }
+  100% { transform: translateY(100%); }
+}
+.scanlines {
+  pointer-events: none;
+  position: absolute; inset: 0;
+  background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.08) 2px, rgba(0,0,0,0.08) 4px);
+}
+
+@keyframes flash { 0%,100%{opacity:1} 50%{opacity:0.4} }
+.blink { animation: flash 1s infinite; }
+</style>
+  <style>body { box-sizing: border-box; }</style>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js" type="text/javascript"></script>
+  <script src="/_sdk/data_sdk.js" type="text/javascript"></script>
+ </head>
+ <body class="h-full">
+  <div class="game-wrapper flex items-center justify-center p-4" style="min-height:100%;">
+   <div class="flex flex-col items-center gap-3 w-full max-w-lg">
+    <h1 id="gameTitle" class="pink-text text-xl md:text-2xl tracking-widest mb-1">TETRIS</h1>
+    <div class="flex gap-3 w-full justify-center"><!-- Game Board -->
+     <div class="relative neon-border rounded" style="background:#0d0d2b;">
+      <canvas id="board" width="200" height="400"></canvas>
+      <div class="scanlines rounded"></div>
+      <div id="overlay" class="absolute inset-0 flex flex-col items-center justify-center hidden" style="background:rgba(0,0,0,0.85);z-index:10;">
+       <p class="yellow-text text-xs mb-3">GAME OVER</p>
+       <p class="neon-text text-[8px] mb-1">SCORE</p>
+       <p id="finalScore" class="green-text text-sm mb-3">0</p><button id="restartBtn" class="pink-text text-[8px] border border-[#ff00ff] px-3 py-2 rounded hover:bg-[#ff00ff22] blink">PRESS START</button>
+      </div>
+     </div><!-- Side Panel -->
+     <div class="flex flex-col gap-3" style="width:100px;">
+      <div class="neon-border rounded p-2 text-center" style="background:#0d0d2b;">
+       <p class="neon-text text-[7px] mb-2">NEXT</p>
+       <canvas id="nextCanvas" width="80" height="80" class="mx-auto"></canvas>
+      </div>
+      <div class="neon-border rounded p-2 text-center" style="background:#0d0d2b;">
+       <p class="neon-text text-[7px] mb-1">SCORE</p>
+       <p id="scoreDisplay" class="green-text text-[10px]">0</p>
+      </div>
+      <div class="neon-border rounded p-2 text-center" style="background:#0d0d2b;">
+       <p class="neon-text text-[7px] mb-1">LEVEL</p>
+       <p id="levelDisplay" class="yellow-text text-[10px]">1</p>
+      </div>
+      <div class="neon-border rounded p-2 text-center" style="background:#0d0d2b;">
+       <p class="neon-text text-[7px] mb-1">LINES</p>
+       <p id="linesDisplay" class="pink-text text-[10px]">0</p>
+      </div>
+      <div class="neon-border rounded p-2 text-center" style="background:#0d0d2b;">
+       <p class="neon-text text-[7px] mb-1">BEST</p>
+       <p id="highDisplay" class="green-text text-[10px]">0</p>
+      </div>
+     </div>
+    </div><!-- Mobile Controls -->
+    <div class="flex gap-2 mt-2 md:hidden"><button onclick="game.move(-1,0)" class="neon-border rounded px-3 py-2 text-[10px] neon-text" style="background:#0d0d2b;">◀</button> <button onclick="game.rotate()" class="neon-border rounded px-3 py-2 text-[10px] yellow-text" style="background:#0d0d2b;">▲</button> <button onclick="game.move(0,1)" class="neon-border rounded px-3 py-2 text-[10px] neon-text" style="background:#0d0d2b;">▼</button> <button onclick="game.move(1,0)" class="neon-border rounded px-3 py-2 text-[10px] neon-text" style="background:#0d0d2b;">▶</button> <button onclick="game.hardDrop()" class="neon-border rounded px-3 py-2 text-[8px] pink-text" style="background:#0d0d2b;">DROP</button>
+    </div>
+    <p class="neon-text text-[6px] opacity-50 mt-1">← → ↓ MOVE &nbsp; ↑ ROTATE &nbsp; SPACE DROP</p>
+   </div>
+  </div>
+  <script>
+const COLS=10, ROWS=20, SZ=20;
+const SHAPES=[
+  [[1,1,1,1]],
+  [[1,1],[1,1]],
+  [[0,1,0],[1,1,1]],
+  [[1,0,0],[1,1,1]],
+  [[0,0,1],[1,1,1]],
+  [[0,1,1],[1,1,0]],
+  [[1,1,0],[0,1,1]]
+];
+const COLORS=['#0ff','#ff0','#f0f','#f80','#08f','#0f0','#f44'];
+
+const game = {
+  board: null, cur: null, next: null, pos: {x:0,y:0},
+  score:0, lines:0, level:1, high: parseInt(localStorage.getItem('tetrisHigh'))||0,
+  running:false, timer:null, shape:0,
+
+  init() {
+    this.board = Array.from({length:ROWS},()=>Array(COLS).fill(0));
+    this.score=0; this.lines=0; this.level=1;
+    this.next = this.randomPiece();
+    this.spawn();
+    this.running=true;
+    document.getElementById('overlay').classList.add('hidden');
+    document.getElementById('highDisplay').textContent=this.high;
+    this.update();
+    this.tick();
+  },
+
+  randomPiece() { const i=Math.floor(Math.random()*SHAPES.length); return {shape:SHAPES[i].map(r=>[...r]),color:COLORS[i]}; },
+
+  spawn() {
+    this.cur=this.next; this.next=this.randomPiece();
+    this.pos={x:Math.floor((COLS-this.cur.shape[0].length)/2),y:0};
+    if(this.collides(this.cur.shape,this.pos.x,this.pos.y)) this.gameOver();
+    this.drawNext();
+  },
+
+  collides(s,px,py) {
+    for(let r=0;r<s.length;r++) for(let c=0;c<s[r].length;c++)
+      if(s[r][c]&&(px+c<0||px+c>=COLS||py+r>=ROWS||(py+r>=0&&this.board[py+r][px+c]))) return true;
+    return false;
+  },
+
+  lock() {
+    const s=this.cur.shape;
+    for(let r=0;r<s.length;r++) for(let c=0;c<s[r].length;c++)
+      if(s[r][c]&&this.pos.y+r>=0) this.board[this.pos.y+r][this.pos.x+c]=this.cur.color;
+    this.clearLines();
+    this.spawn();
+  },
+
+  clearLines() {
+    let cleared=0;
+    for(let r=ROWS-1;r>=0;r--) {
+      if(this.board[r].every(c=>c)) { this.board.splice(r,1); this.board.unshift(Array(COLS).fill(0)); cleared++; r++; }
+    }
+    if(cleared) {
+      this.lines+=cleared;
+      this.score+=[0,100,300,500,800][cleared]*this.level;
+      this.level=Math.floor(this.lines/10)+1;
+      this.update();
+    }
+  },
+
+  move(dx,dy) {
+    if(!this.running) return;
+    if(!this.collides(this.cur.shape,this.pos.x+dx,this.pos.y+dy)) { this.pos.x+=dx; this.pos.y+=dy; this.draw(); }
+    else if(dy) this.lock();
+  },
+
+  rotate() {
+    if(!this.running) return;
+    const s=this.cur.shape, ns=s[0].map((_,i)=>s.map(r=>r[i]).reverse());
+    if(!this.collides(ns,this.pos.x,this.pos.y)) { this.cur.shape=ns; this.draw(); }
+    else if(!this.collides(ns,this.pos.x-1,this.pos.y)){this.pos.x--;this.cur.shape=ns;this.draw();}
+    else if(!this.collides(ns,this.pos.x+1,this.pos.y)){this.pos.x++;this.cur.shape=ns;this.draw();}
+  },
+
+  hardDrop() {
+    if(!this.running) return;
+    while(!this.collides(this.cur.shape,this.pos.x,this.pos.y+1)) this.pos.y++;
+    this.lock();
+  },
+
+  tick() {
+    clearInterval(this.timer);
+    const speed=Math.max(100,800-((this.level-1)*70));
+    this.timer=setInterval(()=>{ if(this.running) this.move(0,1); this.draw(); },speed);
+  },
+
+  gameOver() {
+    this.running=false; clearInterval(this.timer);
+    if(this.score>this.high){this.high=this.score;localStorage.setItem('tetrisHigh',this.high);}
+    document.getElementById('finalScore').textContent=this.score;
+    document.getElementById('overlay').classList.remove('hidden');
+    document.getElementById('highDisplay').textContent=this.high;
+  },
+
+  update() {
+    document.getElementById('scoreDisplay').textContent=this.score;
+    document.getElementById('levelDisplay').textContent=this.level;
+    document.getElementById('linesDisplay').textContent=this.lines;
+    this.tick();
+    this.draw();
+  },
+
+  draw() {
+    const ctx=document.getElementById('board').getContext('2d');
+    ctx.fillStyle='#0d0d2b'; ctx.fillRect(0,0,COLS*SZ,ROWS*SZ);
+    // grid
+    ctx.strokeStyle='#1a1a3a'; ctx.lineWidth=0.5;
+    for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++) ctx.strokeRect(c*SZ,r*SZ,SZ,SZ);
+    // board
+    for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++) if(this.board[r][c]) this.drawBlock(ctx,c,r,this.board[r][c]);
+    // ghost
+    let gy=this.pos.y;
+    while(!this.collides(this.cur.shape,this.pos.x,gy+1)) gy++;
+    const s=this.cur.shape;
+    ctx.globalAlpha=0.2;
+    for(let r=0;r<s.length;r++) for(let c=0;c<s[r].length;c++) if(s[r][c]) this.drawBlock(ctx,this.pos.x+c,gy+r,this.cur.color);
+    ctx.globalAlpha=1;
+    // current
+    for(let r=0;r<s.length;r++) for(let c=0;c<s[r].length;c++) if(s[r][c]) this.drawBlock(ctx,this.pos.x+c,this.pos.y+r,this.cur.color);
+  },
+
+  drawBlock(ctx,x,y,color) {
+    if(y<0) return;
+    ctx.fillStyle=color; ctx.fillRect(x*SZ+1,y*SZ+1,SZ-2,SZ-2);
+    ctx.fillStyle='rgba(255,255,255,0.2)'; ctx.fillRect(x*SZ+1,y*SZ+1,SZ-2,3);
+    ctx.fillStyle='rgba(0,0,0,0.2)'; ctx.fillRect(x*SZ+1,y*SZ+SZ-4,SZ-2,3);
+  },
+
+  drawNext() {
+    const ctx=document.getElementById('nextCanvas').getContext('2d');
+    ctx.fillStyle='#0d0d2b'; ctx.fillRect(0,0,80,80);
+    const s=this.next.shape;
+    const ox=Math.floor((4-s[0].length)/2), oy=Math.floor((4-s.length)/2);
+    for(let r=0;r<s.length;r++) for(let c=0;c<s[r].length;c++) if(s[r][c]) this.drawBlock(ctx,ox+c,oy+r,this.next.color);
+  }
+};
+
+document.addEventListener('keydown', function(e) {
+  if(e.key === 'ArrowLeft') { e.preventDefault(); game.move(-1,0); }
+  else if(e.key === 'ArrowRight') { e.preventDefault(); game.move(1,0); }
+  else if(e.key === 'ArrowDown') { e.preventDefault(); game.move(0,1); }
+  else if(e.key === 'ArrowUp') { e.preventDefault(); game.rotate(); }
+  else if(e.key === ' ') { e.preventDefault(); game.hardDrop(); }
+}, false);
+document.getElementById('restartBtn').addEventListener('click',()=>game.init());
+
+// Element SDK
+const defaultConfig = {
+  game_title: 'TETRIS',
+  background_color: '#0a0a1a',
+  border_color: '#ff00ff',
+  accent_color: '#00ffff',
+  text_color: '#00ff00',
+  panel_color: '#0d0d2b',
+  font_family: 'Press Start 2P',
+  font_size: 10
+};
+
+function applyConfig(config) {
+  const t = config.game_title || defaultConfig.game_title;
+  document.getElementById('gameTitle').textContent = t;
+
+  const bg = config.background_color || defaultConfig.background_color;
+  document.querySelector('.game-wrapper').style.background = `linear-gradient(180deg, ${bg} 0%, #1a0a2e 50%, ${bg} 100%)`;
+
+  const bc = config.border_color || defaultConfig.border_color;
+  document.querySelectorAll('.neon-border').forEach(el => {
+    el.style.borderColor = bc;
+    el.style.boxShadow = `0 0 10px ${bc}44, inset 0 0 10px ${bc}22`;
+  });
+
+  const ac = config.accent_color || defaultConfig.accent_color;
+  document.querySelectorAll('.neon-text').forEach(el => {
+    el.style.color = ac;
+    el.style.textShadow = `0 0 8px ${ac}, 0 0 20px ${ac}44`;
+  });
+
+  const tc = config.text_color || defaultConfig.text_color;
+  document.querySelectorAll('.green-text').forEach(el => {
+    el.style.color = tc;
+    el.style.textShadow = `0 0 8px ${tc}`;
+  });
+
+  const pc = config.panel_color || defaultConfig.panel_color;
+  document.querySelectorAll('.neon-border').forEach(el => el.style.background = pc);
+
+  const ff = config.font_family || defaultConfig.font_family;
+  document.body.style.fontFamily = `${ff}, monospace`;
+
+  const fs = config.font_size || defaultConfig.font_size;
+  document.getElementById('gameTitle').style.fontSize = `${fs * 2}px`;
+}
+
+window.elementSdk.init({
+  defaultConfig,
+  onConfigChange: async (config) => applyConfig(config),
+  mapToCapabilities: (config) => ({
+    recolorables: [
+      { get:()=>config.background_color||defaultConfig.background_color, set:v=>{config.background_color=v;window.elementSdk.setConfig({background_color:v})} },
+      { get:()=>config.panel_color||defaultConfig.panel_color, set:v=>{config.panel_color=v;window.elementSdk.setConfig({panel_color:v})} },
+      { get:()=>config.accent_color||defaultConfig.accent_color, set:v=>{config.accent_color=v;window.elementSdk.setConfig({accent_color:v})} },
+      { get:()=>config.text_color||defaultConfig.text_color, set:v=>{config.text_color=v;window.elementSdk.setConfig({text_color:v})} },
+      { get:()=>config.border_color||defaultConfig.border_color, set:v=>{config.border_color=v;window.elementSdk.setConfig({border_color:v})} },
+    ],
+    borderables: [],
+    fontEditable: { get:()=>config.font_family||defaultConfig.font_family, set:v=>{config.font_family=v;window.elementSdk.setConfig({font_family:v})} },
+    fontSizeable: { get:()=>config.font_size||defaultConfig.font_size, set:v=>{config.font_size=v;window.elementSdk.setConfig({font_size:v})} },
+  }),
+  mapToEditPanelValues: (config) => new Map([
+    ["game_title", config.game_title || defaultConfig.game_title]
+  ])
+});
+
+game.init();
+</script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9f1383932149aa3e',t:'MTc3NzAxNjk5NC4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
